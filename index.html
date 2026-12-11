@@ -25,10 +25,11 @@
       </div>
       <div class="ip-private-note">
         <strong>&#9888;&#65039; Adresse IP priv&eacute;e d&eacute;tect&eacute;e&nbsp;?</strong>
-        Si la d&eacute;tection automatique retourne une adresse appartenant &agrave; une des plages priv&eacute;es
-        suivantes&nbsp;: <code>10.x.x.x</code>, <code>172.16.x.x&ndash;172.31.x.x</code>,
-        <code>192.168.x.x</code>, <code>127.x.x.x</code> (loopback), <code>169.254.x.x</code>
-        (lien-local) ou <code>224.x.x.x&ndash;255.x.x.x</code> (multicast/r&eacute;serv&eacute;),
+        Si la d&eacute;tection retourne une adresse non publique, par exemple dans les plages
+        <code>10.x.x.x</code>, <code>172.16.x.x&ndash;172.31.x.x</code>, <code>192.168.x.x</code>,
+        <code>100.64.x.x&ndash;100.127.x.x</code> (CGNAT), <code>127.x.x.x</code> (loopback),
+        <code>169.254.x.x</code> (lien-local), <code>224.x.x.x&ndash;255.x.x.x</code> (multicast/r&eacute;serv&eacute;)
+        ou les plages IPv6 <code>fc00::/7</code> et <code>fe80::/10</code>,
         il ne s&rsquo;agit <strong>pas</strong> de votre adresse IP publique.
         Contactez votre <strong>FAI</strong> ou votre <strong>service informatique</strong>
         pour conna&icirc;tre votre v&eacute;ritable adresse IP publique.
@@ -112,7 +113,7 @@
       <!-- ETAPE 1 : DNS -->
       <div class="step" id="step-1">
         <h2>Etape 2 &mdash; R&eacute;solution DNS</h2>
-        <p class="step-intro">V&eacute;rifiez que le nom du service se traduit bien en adresse IP. Lancez la commande ci-dessous.</p>
+        <p class="step-intro">V&eacute;rifiez que le nom du service se traduit bien en adresse IP. Lancez la commande ci-dessous. Les tests IPv6 sont aussi propos&eacute;s ; ils peuvent &eacute;chouer si votre r&eacute;seau n&rsquo;offre pas IPv6 ou si la cible n&rsquo;a pas d&rsquo;enregistrement AAAA.</p>
 
         <div class="form-group">
           <div class="cmd-block">
@@ -216,13 +217,14 @@
 
         <div class="form-group">
           <div class="cmd-block">
-            <span class="cmd-label">Commande de test&nbsp;:</span>
+            <span class="cmd-label">Commande de test (<span id="cmd-svc-shell">Terminal</span>)&nbsp;:</span>
             <div class="cmd-line">
               <code id="cmd-svc">nc -zv ...</code>
               <button class="btn-copy-cmd" onclick="copyCmd('cmd-svc','copied-svc')">Copier</button>
               <span class="cmd-copied" id="copied-svc">Copi&eacute; !</span>
             </div>
           </div>
+          <div id="cmd-svc-hint" class="cmd-hint" style="display:none; margin: -10px 0 16px;"></div>
           <textarea id="res-svc" rows="4" placeholder="Collez ici le r&eacute;sultat du test de connexion..."></textarea>
 
           <div class="cmd-block" id="extra-test-block" style="display:none; margin-top: 15px;">

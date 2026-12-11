@@ -1,0 +1,7 @@
+{
+  "name": "mire-diag",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

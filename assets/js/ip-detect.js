@@ -8,6 +8,26 @@
 (function () {
   'use strict';
 
+  window.mireDiagClipboard = async function (text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {
+        // Fallback legacy ci-dessous.
+      }
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return copied;
+  };
+
   // --- Configuration des endpoints ---
   // Plusieurs sources par version IP pour maximiser la disponibilite.
   // Les sous-domaines api4./api6. ou ipv4./ipv6. forcent la version IP cote DNS.
@@ -28,7 +48,7 @@
     ]
   };
 
-  // Timeout par requete (ms)
+  // Timeout par requête (ms)
   const TIMEOUT_MS = 3000;
   // Delai avant retry global (ms)
   const RETRY_DELAY_MS = 2000;
@@ -61,15 +81,20 @@
    * @param {string} str
    * @returns {boolean}
    */
-  function isValidIP(str) {
+  function isValidIP(str, family) {
     if (!str || typeof str !== 'string') return false;
     const s = str.trim();
-    if (s.length === 0 || s === 'undefined' || s === 'null') return false;
-    // IPv4 basique : 4 groupes de chiffres separes par des points
-    const ipv4Re = /^(\d{1,3}\.){3}\d{1,3}$/;
-    // IPv6 : contient au moins deux points ou un double-colon
-    const ipv6Re = /^[0-9a-fA-F:]{2,39}$|^::1$/;
-    return ipv4Re.test(s) || s.includes(':');
+    const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split('.').every(part => Number(part) <= 255);
+    let ipv6 = false;
+    if (s.includes(':') && /^[0-9a-fA-F:]+$/.test(s) && s.length <= 39) {
+      const halves = s.split('::');
+      if (halves.length <= 2) {
+        const groups = s.split(':').filter(Boolean);
+        ipv6 = groups.every(group => group.length <= 4) &&
+          (halves.length === 2 ? groups.length < 8 : groups.length === 8);
+      }
+    }
+    return family === 4 ? ipv4 : family === 6 ? ipv6 : ipv4 || ipv6;
   }
 
   /**
@@ -79,51 +104,56 @@
    * @param {string} raw
    * @returns {string|null}
    */
-  function parseIP(raw) {
+  function parseIP(raw, family) {
     if (!raw) return null;
     const text = raw.trim();
     try {
       const obj = JSON.parse(text);
       // Cherche les champs communs dans l'ordre de preference
-      const candidate = obj.ip || obj.IPv4 || obj.IPv6 || obj.ipAddress || null;
-      if (candidate && isValidIP(String(candidate))) return String(candidate).trim();
+      const candidate = family === 4
+        ? (obj.ip || obj.IPv4 || obj.ipAddress)
+        : (obj.ip || obj.IPv6 || obj.ipAddress);
+      if (candidate && isValidIP(String(candidate), family)) return String(candidate).trim();
       return null;
     } catch (_) {
       // Reponse en texte brut (ex: icanhazip, ident.me)
-      return isValidIP(text) ? text : null;
+      return isValidIP(text, family) ? text : null;
     }
   }
 
   /**
    * Essaie plusieurs endpoints en serie et retourne le premier IP valide.
    * @param {string[]} urls
+   * @param {number} family
    * @returns {Promise<string|null>}
    */
-  async function detectFromEndpoints(urls) {
-    for (const url of urls) {
-      try {
-        const raw = await fetchWithTimeout(url, TIMEOUT_MS);
-        const ip = parseIP(raw);
-        if (ip) return ip;
-      } catch (_) {
-        // endpoint indisponible ou timeout, on essaie le suivant
-      }
+  async function detectFromEndpoints(urls, family) {
+    const attempts = urls.map(async url => {
+      const raw = await fetchWithTimeout(url, TIMEOUT_MS);
+      const ip = parseIP(raw, family);
+      if (!ip) throw new Error('Réponse IP invalide');
+      return ip;
+    });
+    try {
+      return await Promise.any(attempts);
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   /**
    * Detecte l'IP avec des tentatives automatiques en cas d'echec global.
    * @param {string[]} urls
+   * @param {number} family
    * @param {number} retries
    * @returns {Promise<string|null>}
    */
-  async function detectWithRetry(urls, retries) {
+  async function detectWithRetry(urls, family, retries) {
     for (let attempt = 0; attempt < retries; attempt++) {
       if (attempt > 0) {
         await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
       }
-      const ip = await detectFromEndpoints(urls);
+      const ip = await detectFromEndpoints(urls, family);
       if (ip) return ip;
     }
     return null;
@@ -160,27 +190,13 @@
     if (valId === 'ipv6-val') window.mirageDiag.ipv6 = ip;
 
     if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
-        navigator.clipboard.writeText(ip).then(function () {
-          if (copiedEl) {
-            copiedEl.classList.add('show');
-            setTimeout(() => copiedEl.classList.remove('show'), 1800);
-          }
-        }).catch(function () {
-          // Fallback pour navigateurs sans clipboard API
-          const ta = document.createElement('textarea');
-          ta.value = ip;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-          if (copiedEl) {
-            copiedEl.classList.add('show');
-            setTimeout(() => copiedEl.classList.remove('show'), 1800);
-          }
-        });
+      copyBtn.addEventListener('click', async function () {
+        const copied = await copyToClipboard(ip);
+        if (copiedEl) {
+          copiedEl.textContent = copied ? 'Copié !' : 'Copie impossible';
+          copiedEl.classList.add('show');
+          setTimeout(() => copiedEl.classList.remove('show'), 1800);
+        }
       });
     }
   }
@@ -196,8 +212,8 @@
 
     // Detection en parallele avec retry
     const [ipv4, ipv6] = await Promise.all([
-      detectWithRetry(ENDPOINTS.v4, MAX_RETRIES),
-      detectWithRetry(ENDPOINTS.v6, MAX_RETRIES)
+      detectWithRetry(ENDPOINTS.v4, 4, MAX_RETRIES),
+      detectWithRetry(ENDPOINTS.v6, 6, MAX_RETRIES)
     ]);
 
     displayIP('ipv4-val', 'copy-ipv4', 'copied-ipv4', ipv4);

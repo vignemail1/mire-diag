@@ -12,7 +12,7 @@ Ses objectifs :
 - Afficher automatiquement les adresses IPv4/IPv6 publiques de l'utilisateur
 - Generer un rapport structure pret a coller dans un ticket de support
 
-**Tout fonctionne cote client** : aucune donnee n'est envoyee a un serveur.
+**Tout fonctionne cote client** : aucune donnee saisie n'est envoyee a un serveur. La detection des IP publiques interroge des services tiers, comme indique dans la section Confidentialite.
 
 ## Acces
 
@@ -29,11 +29,11 @@ Site disponible sur GitHub Pages : https://vignemail1.github.io/mire-diag/
 
 | Etape | Contenu |
 |-------|---------|
-| 1 | Choix service (SSH/VNC/Web), OS, client, adresse, port, VPN/proxy, message d'erreur |
+| 1 | Choix service (SSH/VNC/Web/TCP/UDP), OS, client, adresse, port, VPN/proxy, message d'erreur |
 | 2 | Resolution DNS - commande adaptee a l'OS |
 | 3 | Test de connectivite reseau (ping) |
 | 4 | Chemin reseau (traceroute / mtr) |
-| 5 | Test de connexion au service (nc, ssh -vv, curl, Test-NetConnection) |
+| 5 | Test de connexion au service (PowerShell sous Windows, nc/ssh/curl sous macOS et Linux) |
 | 6 | Rapport structure pret a coller dans un ticket |
 
 ### Services et clients supportes
@@ -44,24 +44,30 @@ Site disponible sur GitHub Pages : https://vignemail1.github.io/mire-diag/
 
 **VNC (over TLS)**
 - Tous OS : TurboVNC, TigerVNC / autre client compatible
-- Commandes de test : `nc -zv`, `Test-NetConnection`, `openssl s_client`
+- Test du port TCP : PortQry v2 (`PortQry.exe -n hôte -p tcp -e port`) sous Windows ; `nc` sous macOS/Linux. PortQry doit être téléchargé et installé séparément depuis le [Centre de téléchargement Microsoft](https://www.microsoft.com/en-us/download/details.aspx?id=17148).
+- Le test du port vérifie la connectivité TCP, pas la négociation TLS ni l'authentification VNC.
 
 **Web**
 - Windows : Chrome, Firefox, Edge
 - macOS : Chrome, Firefox, Safari
 - Linux : Chrome/Chromium, Firefox
-- Test avec `curl -v`
+- Test avec `curl -v` (Windows : `curl.exe -v` dans PowerShell)
+
+**TCP et UDP**
+- TCP et UDP : PortQry v2 sous Windows (`PortQry.exe -n hôte -p tcp|udp -e port`), à installer séparément depuis le [Centre de téléchargement Microsoft](https://www.microsoft.com/en-us/download/details.aspx?id=17148). Si PortQry n'est pas disponible, `Test-NetConnection -ComputerName hôte -Port port` teste TCP seulement.
+- UDP : une réponse applicative peut confirmer que le service répond. Sans réponse, PortQry peut afficher `LISTENING OR FILTERED` ; cela ne permet pas de distinguer un service silencieux d'un filtrage réseau.
 
 ### Commandes de diagnostic generees
 
-| Test | Windows | macOS/Linux |
-|------|---------|-------------|
-| DNS | `nslookup` | `dig +short` / `host` |
-| Ping | `ping -n 5` | `ping -c 5` |
-| Traceroute | `tracert` | `traceroute` / `mtr` |
-| Test TCP | `Test-NetConnection` | `nc -zv` |
-| SSH verbose | `ssh -vv` | `ssh -vv` |
-| Web | `curl -v` | `curl -v` |
+| Test | Windows (PowerShell) | macOS/Linux |
+|------|----------------------|-------------|
+| DNS IPv4 / IPv6 | `nslookup -type=A hôte` / `nslookup -type=AAAA hôte` | `dig A hôte` / `dig AAAA hôte` |
+| Ping IPv4 / IPv6 | `ping -n 4 hôte` / `ping -6 -n 4 hôte` | `ping -c 4 hôte` / `ping6 -c 4 hôte` (macOS), `ping -6 -c 4 hôte` (Linux) |
+| Traceroute IPv4 / IPv6 | `tracert -d hôte` / `tracert -6 -d hôte` | `traceroute hôte` / `traceroute6 hôte` (macOS), `traceroute -6 hôte` (Linux) |
+| Test TCP | `PortQry.exe -n hôte -p tcp -e port` (PortQry v2 à installer) ; sinon `Test-NetConnection -ComputerName hôte -Port port` | `nc -z -v -w 5 hôte port` |
+| SSH détaillé | `ssh -vvv [-p port] hôte` (OpenSSH installé) | `ssh -vvv [-p port] hôte` |
+| HTTP / HTTPS | `curl.exe -v --connect-timeout 10 http[s]://hôte[:port]/` | `curl -v --connect-timeout 10 http[s]://hôte[:port]/` |
+| Test UDP | `PortQry.exe -n hôte -p udp -e port` (résultat parfois indéterminé si le service ne répond pas) | `nc -u` (un échange applicatif est nécessaire pour conclure) |
 
 ## Structure du depot
 

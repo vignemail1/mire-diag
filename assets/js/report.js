@@ -8,6 +8,13 @@
 (function () {
 
     /**
+     * Copie du texte via l'utilitaire commun.
+     */
+    async function copyToClipboard(text) {
+        return window.mireDiagClipboard(text);
+    }
+
+    /**
      * Formatte une section du rapport.
      */
     function section(title, content) {
@@ -32,7 +39,7 @@
         return el ? el.textContent.trim() : '';
     }
 
-    var SERVICE_LABELS = { ssh: 'SSH', vnc: 'VNC', web: 'Site web', 'web-https': 'Site web HTTPS' };
+    var SERVICE_LABELS = { ssh: 'SSH', vnc: 'VNC', web: 'Site web', 'web-https': 'Site web HTTPS', tcp: 'TCP', udp: 'UDP' };
     var OS_LABELS     = { windows: 'Windows', macos: 'macOS', linux: 'Linux' };
     var PROXY_LABELS  = { non: 'Non', vpn: 'VPN', proxy: 'Proxy', 'les deux': 'VPN + Proxy' };
 
@@ -58,6 +65,7 @@
             'Service   : ' + (SERVICE_LABELS[s] || s) + '\n' +
             'OS        : ' + (OS_LABELS[os] || os) + '\n' +
             'Client    : ' + (client || '(non renseigné)') + '\n' +
+            'Terminal  : ' + (os === 'windows' ? 'PowerShell' : (os === 'macos' || os === 'linux' ? 'Terminal' : '(non renseigné)')) + '\n' +
             'Cible     : ' + val('fqdn') + (val('port') ? ':' + val('port') : '') + '\n' +
             'VPN/Proxy : ' + (PROXY_LABELS[proxy] || proxy || 'Non') + (val('proxy-detail') ? ' (' + val('proxy-detail') + ')' : '')
         );
@@ -88,9 +96,12 @@
         }
 
         report += '\n' + section('TEST DE CONNEXION AU SERVICE', val('res-svc'));
+        if (s === 'udp') {
+            report += '\n' + section('LIMITE DU TEST UDP', 'Un envoi UDP sans réponse ne permet pas de conclure que le port est ouvert ou fermé. Un test concluant nécessite une réponse du protocole applicatif.');
+        }
 
         if (val('res-svc-extra')) {
-            var extraTitle = (s === 'web-https') ? 'CERTIFICAT SSL/TLS' : 'DÉTAILS CONNEXION (VERBOSE)';
+            var extraTitle = (s === 'web-https') ? 'DÉTAILS TLS' : 'DÉTAILS CONNEXION (VERBOSE)';
             report += '\n' + section(extraTitle, val('res-svc-extra'));
         }
 
@@ -100,21 +111,15 @@
     /**
      * Copie le rapport dans le presse-papier.
      */
-    window.copyReport = function () {
+    window.copyReport = async function () {
         var output = document.getElementById('report-output');
-        output.select();
-        document.execCommand('copy');
-
-        var btn      = document.getElementById('btn-copy-report');
+        var copied = await copyToClipboard(output.value);
         var feedback = document.getElementById('copied-report');
-
-        btn.disabled = true;
-        if (feedback) { feedback.style.opacity = '1'; }
-
-        setTimeout(function () {
-            btn.disabled = false;
-            if (feedback) { feedback.style.opacity = '0'; }
-        }, 2000);
+        if (feedback) {
+            feedback.textContent = copied ? 'Copié !' : 'Copie impossible';
+            feedback.style.opacity = '1';
+            setTimeout(function () { feedback.style.opacity = '0'; }, 2000);
+        }
     };
 
 })();

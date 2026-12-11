@@ -22,7 +22,21 @@
 
     function $(id) { return document.getElementById(id); }
     function setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
-    function setHTML(id, html) { const el = $(id); if (el) el.innerHTML = html; }
+
+    function isValidTarget(value) {
+        if (value.length > 253 || /[\s/\\;'"`$|&<>()[\]{}]/.test(value)) return false;
+        if (/^(\d{1,3}\.){3}\d{1,3}$/.test(value)) {
+            return value.split('.').every(part => Number(part) <= 255);
+        }
+        if (value.includes(':')) {
+            const halves = value.split('::');
+            if (halves.length > 2 || !/^[0-9a-fA-F:]+$/.test(value)) return false;
+            const groups = value.split(':').filter(Boolean);
+            return groups.every(group => group.length <= 4) &&
+                (halves.length === 2 ? groups.length < 8 : groups.length === 8);
+        }
+        return /^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$/.test(value);
+    }
 
     /**
      * Change d'étape dans le wizard.
@@ -36,6 +50,17 @@
                 if (!state.service) { alert('Veuillez choisir un type de service.'); return; }
                 if (!state.os) { alert('Veuillez choisir votre système.'); return; }
                 if (!$('fqdn').value.trim()) { alert('Veuillez entrer l\'adresse du service.'); return; }
+                const target = $('fqdn').value.trim();
+                if (!isValidTarget(target)) {
+                    alert('Entrez un nom d’hôte valide ou une adresse IPv4/IPv6, sans URL ni chemin.'); return;
+                }
+                const port = $('port').value.trim();
+                if (port && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) {
+                    alert('Le port doit être un nombre compris entre 1 et 65535.'); return;
+                }
+                if (state.service === 'udp' && !port) {
+                    alert('Pour un test UDP, veuillez préciser le port du service.'); return;
+                }
             }
 
             // Mise à jour de l'état avant de changer
@@ -105,6 +130,7 @@
             // Service - Correction: utiliser .main, .extra, .extraHint
             const svc = getServiceCmd(f, p, s, os, c);
             setText('cmd-svc', svc.main);
+            setText('cmd-svc-shell', svc.shell);
             
             if (svc.extra) {
                 setText('cmd-svc-extra', svc.extra);
@@ -124,12 +150,14 @@
                 $('res-svc-extra').style.display = 'none';
             }
 
-            // IPv6 display logic
-            const hasIPv6 = document.getElementById('ipv6-val').textContent.includes(':');
-            const ipv6Elements = document.querySelectorAll('.ipv6-only');
-            ipv6Elements.forEach(el => {
-                el.style.display = hasIPv6 ? 'block' : 'none';
+            // Les tests IPv6 sont indépendants de la détection de l'IP publique.
+            document.querySelectorAll('.ipv6-only').forEach(el => {
+                el.style.display = 'block';
             });
+
+            const serviceHint = $('cmd-svc-hint');
+            serviceHint.textContent = svc.hint || '';
+            serviceHint.style.display = svc.hint ? 'block' : 'none';
         },
 
         restart: function () {
@@ -196,18 +224,15 @@
     /**
      * Fonction globale de copie.
      */
-    window.copyCmd = function (codeId, feedbackId) {
+    window.copyCmd = async function (codeId, feedbackId) {
         const text = $(codeId).textContent;
-        const dummy = document.createElement('textarea');
-        document.body.appendChild(dummy);
-        dummy.value = text;
-        dummy.select();
-        document.execCommand('copy');
-        document.body.removeChild(dummy);
-
+        const copied = await copyToClipboard(text);
         const feedback = $(feedbackId);
-        feedback.classList.add('show');
-        setTimeout(() => feedback.classList.remove('show'), 2000);
+        if (feedback) {
+            feedback.textContent = copied ? 'Copié !' : 'Copie impossible';
+            feedback.classList.add('show');
+            setTimeout(() => feedback.classList.remove('show'), 2000);
+        }
     };
 
 })();
